@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import styles from './RoomMembersPanel.module.css';
 
 export type MemberModerationAction = 'kick' | 'ban' | 'unban';
@@ -29,7 +29,19 @@ const confirmationCopy: Record<MemberModerationAction, { question: (userId: stri
 
 export const MemberActionConfirm = ({ userId, action, pending, error, onConfirm, onCancel }: Props) => {
     const descriptionId = useId();
+    const cancelRef = useRef<HTMLButtonElement | null>(null);
+    const previousFocus = useRef<HTMLElement | null>(
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    );
     const copy = confirmationCopy[action];
+
+    useEffect(() => {
+        const target = previousFocus.current;
+        cancelRef.current?.focus();
+        return () => {
+            if (target?.isConnected) target.focus();
+        };
+    }, []);
 
     return (
         <div
@@ -42,6 +54,7 @@ export const MemberActionConfirm = ({ userId, action, pending, error, onConfirm,
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.confirmActions}>
                 <button
+                    ref={cancelRef}
                     className={styles.secondaryButton}
                     type="button"
                     onClick={onCancel}

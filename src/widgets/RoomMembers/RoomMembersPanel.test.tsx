@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RoomMemberEvent } from 'matrix-js-sdk';
 import type { MatrixClient, MatrixEvent, Room, RoomMember } from 'matrix-js-sdk';
@@ -528,5 +529,84 @@ describe('RoomMembersPanel stale action guards', () => {
         });
         expect(screen.getByRole('alertdialog').textContent).toContain('@bob:example.org');
         expect(matrixActions.kick).toHaveBeenCalledTimes(1);
+    });
+});
+
+
+const FocusHarness = ({ room }: { room: Room }) => {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)}>Открыть участников</button>
+            {open && <RoomMembersPanel room={room} onClose={() => setOpen(false)} />}
+        </>
+    );
+};
+
+describe('RoomMembersPanel focus accessibility', () => {
+    it('contains forward Tab inside the panel when dynamic confirmation controls are rendered', () => {
+        const targetId = '@target:example.org';
+        renderPanel(makeRoom([
+            makeMember(MY_ID, 'Я', 'join', 100),
+            makeMember(targetId, 'Цель'),
+        ]));
+        const close = screen.getByRole('button', { name: 'Закрыть панель участников' });
+        const lastRowAction = within(memberRow(targetId)).getByRole('button', { name: 'Заблокировать' });
+        lastRowAction.focus();
+        fireEvent.keyDown(document, { key: 'Tab' });
+        expect(document.activeElement).toBe(close);
+
+        const dialog = openConfirmation(targetId, 'Исключить');
+        const confirm = within(dialog).getByRole('button', { name: 'Подтвердить исключение' });
+        confirm.focus();
+        fireEvent.keyDown(document, { key: 'Tab' });
+        expect(document.activeElement).toBe(close);
+    });
+
+    it('contains backward Shift+Tab inside the panel when dynamic confirmation controls are rendered', () => {
+        const targetId = '@target:example.org';
+        renderPanel(makeRoom([
+            makeMember(MY_ID, 'Я', 'join', 100),
+            makeMember(targetId, 'Цель'),
+        ]));
+        const close = screen.getByRole('button', { name: 'Закрыть панель участников' });
+        close.focus();
+        fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+        expect(document.activeElement).toBe(within(memberRow(targetId)).getByRole('button', { name: 'Заблокировать' }));
+
+        const dialog = openConfirmation(targetId, 'Исключить');
+        close.focus();
+        fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+        expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Подтвердить исключение' }));
+    });
+
+    it('returns focus to the opening control after closing the panel', () => {
+        render(<FocusHarness room={makeRoom([makeMember(MY_ID, 'Я')])} />);
+        const opener = screen.getByRole('button', { name: 'Открыть участников' });
+        opener.focus();
+        fireEvent.click(opener);
+        expect(screen.getByRole('dialog', { name: 'Участники' })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель участников' }));
+        expect(screen.queryByRole('dialog', { name: 'Участники' })).toBeNull();
+        expect(document.activeElement).toBe(opener);
+    });
+
+    it('focuses confirmation cancel on open and returns focus to the member action on close', () => {
+        const targetId = '@target:example.org';
+        renderPanel(makeRoom([
+            makeMember(MY_ID, 'Я', 'join', 100),
+            makeMember(targetId, 'Цель'),
+        ]));
+        const trigger = within(memberRow(targetId)).getByRole('button', { name: 'Исключить' });
+        trigger.focus();
+        fireEvent.click(trigger);
+
+        const dialog = screen.getByRole('alertdialog', { name: 'Подтверждение действия' });
+        const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
+        expect(document.activeElement).toBe(cancel);
+        fireEvent.click(cancel);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(document.activeElement).toBe(trigger);
     });
 });

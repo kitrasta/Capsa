@@ -261,6 +261,7 @@ const MemberRow = ({
             {actionError && <p className={styles.rowError} role="alert">{actionError}</p>}
             {confirmation && (
                 <MemberActionConfirm
+                    key={confirmation.id}
                     userId={member.userId}
                     action={confirmation.action}
                     pending={pendingActions.includes(confirmation.action)}
@@ -365,6 +366,10 @@ export const RoomMembersPanel = ({ room, onClose }: Props) => {
     const pendingOperationIds = useRef(new Map<string, number>());
     const operationCounter = useRef(0);
     const confirmationCounter = useRef(0);
+    const panelRef = useRef<HTMLElement | null>(null);
+    const previousFocus = useRef<HTMLElement | null>(
+        document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    );
     const lifecycle = useRef({ roomId: room.roomId, generation: 0, isOpen: true });
     if (lifecycle.current.roomId !== room.roomId) {
         lifecycle.current = {
@@ -405,11 +410,38 @@ export const RoomMembersPanel = ({ room, onClose }: Props) => {
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') handleClose();
+            if (event.key === 'Escape') {
+                handleClose();
+                return;
+            }
+            if (event.key !== 'Tab' || !panelRef.current) return;
+
+            const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+            ));
+            if (focusable.length === 0) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+            const outsidePanel = !panelRef.current.contains(active);
+            if (event.shiftKey && (active === first || outsidePanel)) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (active === last || outsidePanel)) {
+                event.preventDefault();
+                first.focus();
+            }
         };
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [handleClose]);
+
+    useEffect(() => {
+        const target = previousFocus.current;
+        return () => {
+            if (target?.isConnected) target.focus();
+        };
+    }, []);
 
     useEffect(() => () => {
         lifecycle.current.isOpen = false;
@@ -594,7 +626,7 @@ export const RoomMembersPanel = ({ room, onClose }: Props) => {
     };
 
     return (
-        <aside className={styles.panel} role="dialog" aria-modal="true" aria-label="Участники">
+        <aside ref={panelRef} className={styles.panel} role="dialog" aria-modal="true" aria-label="Участники">
             <header className={styles.header}>
                 <h2>Участники</h2>
                 <button className={styles.closeButton} type="button" onClick={handleClose} aria-label="Закрыть панель участников">
