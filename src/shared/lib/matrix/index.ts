@@ -85,6 +85,10 @@ export {
 } from './api/space-folders';
 export { setDisplayName, setAvatar } from './api/profile';
 export {
+    deleteDeviceWithPassword,
+    deviceTerminationErrorMessage,
+} from './api/devices';
+export {
     getRoomAccess,
     knockRoom,
     canPeekRoom,
