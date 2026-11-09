@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowUp, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Users, X } from 'lucide-react';
 import { getClient } from '../../shared/lib/matrix';
+import { RoomMembersPanel } from '../RoomMembers/RoomMembersPanel';
 import { useDmOtherUserId } from '../../shared/lib/presence/useDmOtherUserId';
 import { usePresence } from '../../shared/lib/presence/usePresence';
 import { formatPresence } from '../../shared/lib/presence/formatPresence';
@@ -34,6 +35,7 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
     // isLoading — начальный sync идёт, или комната просто недоступна
     const room = useRoomReady(roomId);
     const isLoading = useIsLoading();
+    const [membersRoomId, setMembersRoomId] = useState<string | null>(null);
 
     const messages = useRoomTimeline(room);
     const typingStatus = useTypingStatus(room);
@@ -241,6 +243,17 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
                         {typingStatus ?? (presenceUserId ? formatPresence(presence) : `${memberCount} участник.`)}
                     </div>
                 </div>
+                {room.getMyMembership() === 'join' && !room.isSpaceRoom() && (
+                    <button
+                        className={styles.membersButton}
+                        type="button"
+                        onClick={() => setMembersRoomId(room.roomId)}
+                        aria-label="Участники"
+                    >
+                        <Users size={20} />
+                        {!presenceUserId && <span>{memberCount}</span>}
+                    </button>
+                )}
             </header>
 
             <div className={styles.messages} ref={messagesRef} onScroll={handleScroll}>
@@ -328,6 +341,9 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
                 />
                 <button className={styles.sendButton} type="submit" disabled={!text.trim()} aria-label="Отправить"><ArrowUp size={20} /></button>
             </form>
+            {membersRoomId === room.roomId && (
+                <RoomMembersPanel room={room} onClose={() => setMembersRoomId(null)} />
+            )}
         </div>
     );
 };

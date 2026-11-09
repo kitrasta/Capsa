@@ -201,6 +201,20 @@
     font-size: 13px;
 }
 
+.memberButton {
+    min-height: 32px;
+    padding: 4px 8px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+}
+
+.memberButton:hover {
+    background: var(--c-bg-soft);
+    color: var(--c-text-1);
+}
+
 .catalog {
     max-width: 860px;
     margin: 0 auto;

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { ArrowLeft, ChevronRight, Users } from 'lucide-react';
 import { EventType } from 'matrix-js-sdk';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { RoomMembersPanel } from '../RoomMembers/RoomMembersPanel';
 import SpaceAvatar from './SpaceAvatar';
 import { useSpaceWorkspaceContext } from './SpaceWorkspaceContext';
 import {
@@ -22,6 +24,7 @@ const SpaceOverview = () => {
         enrichmentError,
         unavailable,
     } = useSpaceWorkspaceContext();
+    const [membersSpaceId, setMembersSpaceId] = useState<string | null>(null);
     const ancestry = readSpaceAncestry(location.state, spaceId);
     const parentSpaceId = ancestry.at(-1) ?? null;
     const state = spaceNavigationState(ancestry);
@@ -78,11 +81,16 @@ const SpaceOverview = () => {
                 <div className={styles.overviewTitle}>
                     <h1>{name}</h1>
                     {typeof topic === 'string' && topic && <p className={styles.topic}>{topic}</p>}
-                    {memberCount > 0 && (
-                        <p className={styles.memberCount}>
+                    {space?.getMyMembership() === 'join' && (
+                        <button
+                            className={`${styles.memberCount} ${styles.memberButton}`}
+                            type="button"
+                            onClick={() => setMembersSpaceId(space.roomId)}
+                            aria-label="Участники"
+                        >
                             <Users size={15} />
                             {memberCount} участник.
-                        </p>
+                        </button>
                     )}
                 </div>
             </header>
@@ -152,6 +160,9 @@ const SpaceOverview = () => {
                     })}
                 </div>
             </div>
+            {space && membersSpaceId === space.roomId && (
+                <RoomMembersPanel room={space} onClose={() => setMembersSpaceId(null)} />
+            )}
         </section>
     );
 };

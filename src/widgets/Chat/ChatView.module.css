@@ -70,6 +70,27 @@
     white-space: nowrap;
 }
 
+.membersButton {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--c-text-2);
+    cursor: pointer;
+}
+
+.membersButton:hover {
+    background: var(--c-bg-soft);
+    color: var(--c-text-1);
+}
+
 .messages {
     display: flex;
     flex: 1;

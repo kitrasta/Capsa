@@ -102,6 +102,7 @@ const makeRoom = (roomId: string, name: string, options: RoomOptions = {}): Room
         type === NotificationCountType.Total ? options.unread ?? 0 : 0
     ),
     getJoinedMemberCount: () => options.memberCount ?? 0,
+    getMembers: () => [],
     getMxcAvatarUrl: () => null,
     on: vi.fn(),
     off: vi.fn(),
@@ -178,6 +179,8 @@ describe('Space workspace routes', () => {
             getRoom: (roomId: string) => rooms.find((room) => room.roomId === roomId) ?? null,
             getRooms: () => rooms,
             getUserId: () => '@me:example.org',
+            getUser: () => null,
+            getPresence: vi.fn().mockResolvedValue({ presence: 'offline' }),
             getAccountData: () => null,
             getSyncState: () => null,
             stopPeeking: vi.fn(),
@@ -444,5 +447,19 @@ describe('Space workspace routes', () => {
         expect(screen.queryByRole('textbox', { name: 'Сообщение' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Назад к списку чатов' }));
         await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/chats'));
+    });
+
+    it('opens Space members over the still-mounted catalog and closes on Escape', async () => {
+        renderRoute(spacePath());
+        const overview = await screen.findByRole('region', { name: 'Обзор пространства' });
+        expect(within(overview).getByRole('button', { name: /Общий/ })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Участники' }));
+
+        expect(screen.getByRole('dialog', { name: 'Участники' })).toBeTruthy();
+        expect(within(overview).getByRole('button', { name: /Общий/ })).toBeTruthy();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Участники' })).toBeNull();
+        expect(within(overview).getByRole('button', { name: /Общий/ })).toBeTruthy();
     });
 });

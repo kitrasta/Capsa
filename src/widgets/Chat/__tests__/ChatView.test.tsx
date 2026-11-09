@@ -63,6 +63,9 @@ const room = {
     off: vi.fn(),
     currentState: { on: vi.fn(), off: vi.fn() },
     getJoinedMemberCount: () => 2,
+    getMyMembership: () => 'join',
+    isSpaceRoom: () => false,
+    getMembers: () => [],
     hasEncryptionStateEvent: () => false,
     getMxcAvatarUrl: () => null,
 } as unknown as Room;
@@ -141,6 +144,8 @@ beforeEach(() => {
     localStorage.clear();
     vi.mocked(getClient).mockReturnValue({
         getUserId: () => USER_ID,
+        getUser: () => null,
+        getPresence: vi.fn().mockResolvedValue({ presence: 'offline' }),
         on: vi.fn((event: string, handler: Handler) => {
             if (!clientHandlers.has(event)) clientHandlers.set(event, new Set());
             clientHandlers.get(event)!.add(handler);
@@ -716,5 +721,65 @@ describe('ChatView: pagination scroll anchor', () => {
 
         expect(scrollback).toHaveBeenCalledTimes(2);
         expect(scrollback).toHaveBeenLastCalledWith(shortRoom, 40);
+    });
+});
+
+describe('ChatView: member panel', () => {
+    it('opens and closes a read-only panel without unmounting the composer draft', () => {
+        seedDraft('Незавершённый черновик');
+        renderChat();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Участники' }));
+        expect(screen.getByRole('dialog', { name: 'Участники' })).toBeTruthy();
+        expect(getComposer().value).toBe('Незавершённый черновик');
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Участники' })).toBeNull();
+        expect(getComposer().value).toBe('Незавершённый черновик');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Участники' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель участников' }));
+        expect(screen.queryByRole('dialog', { name: 'Участники' })).toBeNull();
+        expect(getComposer().value).toBe('Незавершённый черновик');
+    });
+
+    it('closes the panel on room change and retains the previous room draft', () => {
+        seedDraft('Черновик первой комнаты');
+        const otherRoom = {
+            ...room,
+            roomId: '!other:example.org',
+            name: 'Другая комната',
+        } as Room;
+        vi.mocked(useRoomReady).mockImplementation((id) => id === ROOM_ID ? room : otherRoom);
+        const view = renderChat();
+        fireEvent.click(screen.getByRole('button', { name: 'Участники' }));
+        expect(screen.getByRole('dialog', { name: 'Участники' })).toBeTruthy();
+
+        view.rerender(
+            <MemoryRouter>
+                <ChatView roomId={otherRoom.roomId} />
+            </MemoryRouter>,
+        );
+
+        expect(screen.queryByRole('dialog', { name: 'Участники' })).toBeNull();
+        expect(getComposer()).toBeTruthy();
+        expect(storedDraft().text).toBe('Черновик первой комнаты');
+    });
+
+    it('hides the entry for non-joined rooms and Spaces', () => {
+        vi.mocked(useRoomReady).mockReturnValue({
+            ...room,
+            getMyMembership: () => 'invite',
+        } as Room);
+        const view = renderChat();
+        expect(screen.queryByRole('button', { name: 'Участники' })).toBeNull();
+
+        vi.mocked(useRoomReady).mockReturnValue({ ...room, isSpaceRoom: () => true } as Room);
+        view.rerender(
+            <MemoryRouter>
+                <ChatView roomId={ROOM_ID} />
+            </MemoryRouter>,
+        );
+        expect(screen.queryByRole('button', { name: 'Участники' })).toBeNull();
     });
 });
