@@ -105,6 +105,28 @@ describe('deleteDeviceWithPassword', () => {
         expect(client.getUserId).not.toHaveBeenCalled();
     });
 
+    it('не считает начальный M_FORBIDDEN ошибкой пароля и не раскрывает raw ошибку', async () => {
+        const client = makeClient();
+        client.deleteDevice.mockRejectedValue(new MatrixError({
+            errcode: 'M_FORBIDDEN',
+            error: `Forbidden password=${PASSWORD} token=secret-token`,
+        }, 403));
+        let thrown: unknown;
+
+        try {
+            await deleteDeviceWithPassword(DEVICE_ID, PASSWORD);
+        } catch (error) {
+            thrown = error;
+        }
+
+        expect(thrown).toBeInstanceOf(Error);
+        expect((thrown as Error).message).toBe('Не удалось удалить устройство. Попробуйте ещё раз.');
+        expect(`${String(thrown)} ${JSON.stringify(thrown)}`).not.toContain(PASSWORD);
+        expect(`${String(thrown)} ${JSON.stringify(thrown)}`).not.toContain('secret-token');
+        expect(client.deleteDevice).toHaveBeenCalledTimes(1);
+        expect(client.getUserId).not.toHaveBeenCalled();
+    });
+
     it('не повторяет неверный пароль и возвращает безопасную ошибку', async () => {
         const client = makeClient();
         client.deleteDevice
@@ -178,8 +200,8 @@ describe('deleteDeviceWithPassword', () => {
 
 describe('deviceTerminationErrorMessage', () => {
     it.each([
-        [{ errcode: 'M_FORBIDDEN', error: 'Invalid password' }, 'Неверный пароль.'],
-        [new MatrixError({ errcode: 'M_FORBIDDEN' }, 403), 'Неверный пароль.'],
+        [{ errcode: 'M_FORBIDDEN', error: 'Invalid password' }, 'Не удалось удалить устройство. Попробуйте ещё раз.'],
+        [new MatrixError({ errcode: 'M_FORBIDDEN' }, 403), 'Не удалось удалить устройство. Попробуйте ещё раз.'],
         [{ errcode: 'M_RATE_LIMITED' }, 'Слишком много попыток. Попробуйте позже.'],
         [new MatrixError({ errcode: 'M_LIMIT_EXCEEDED' }, 429), 'Слишком много попыток. Попробуйте позже.'],
         [new HTTPError('Too many requests', 429), 'Слишком много попыток. Попробуйте позже.'],

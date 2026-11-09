@@ -39,7 +39,6 @@ const hasErrcode = (error: unknown, ...codes: string[]): boolean =>
 
 const errorKind = (error: unknown): DeviceTerminationErrorKind => {
     if (error instanceof DeviceTerminationError) return error.kind;
-    if (hasErrcode(error, 'M_FORBIDDEN')) return 'wrong-password';
     if (
         hasErrcode(error, 'M_RATE_LIMITED', 'M_LIMIT_EXCEEDED') ||
         (error instanceof HTTPError && error.isRateLimitError())
@@ -101,6 +100,9 @@ export const deleteDeviceWithPassword = async (
                 session,
             });
         } catch (retryError) {
+            if (hasErrcode(retryError, 'M_FORBIDDEN')) {
+                throw new DeviceTerminationError('wrong-password');
+            }
             throw safeError(retryError);
         }
     }

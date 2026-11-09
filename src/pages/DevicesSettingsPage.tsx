@@ -27,26 +27,32 @@ const DevicesSettingsPage = () => {
     const [terminatingDevice, setTerminatingDevice] = useState<IMyDevice | null>(null);
     const [terminationBusy, setTerminationBusy] = useState(false);
     const [terminationError, setTerminationError] = useState<string | null>(null);
+    const loadGenerationRef = useRef(0);
     const terminationGenerationRef = useRef(0);
     const terminationBusyRef = useRef(false);
 
     const loadDevices = useCallback(async () => {
+        const generation = ++loadGenerationRef.current;
         setIsLoading(true);
         setError(null);
         try {
             const client = getClient();
             const currentId = client.getDeviceId();
             const result = await client.getDevices();
+            if (generation !== loadGenerationRef.current) return;
             setDevices([...result.devices].sort((a, b) => {
                 if (a.device_id === currentId) return -1;
                 if (b.device_id === currentId) return 1;
                 return (b.last_seen_ts ?? 0) - (a.last_seen_ts ?? 0);
             }));
         } catch (loadError) {
+            if (generation !== loadGenerationRef.current) return;
             console.error('Failed to load Matrix devices', loadError);
             setError('Не удалось загрузить устройства. Проверьте соединение и попробуйте снова.');
         } finally {
-            setIsLoading(false);
+            if (generation === loadGenerationRef.current) {
+                setIsLoading(false);
+            }
         }
     }, []);
 

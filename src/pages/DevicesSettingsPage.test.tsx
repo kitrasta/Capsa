@@ -41,10 +41,10 @@ const devices = [
     },
 ];
 
-const deferred = () => {
-    let resolve!: () => void;
+const deferred = <T = void,>() => {
+    let resolve!: (value: T) => void;
     let reject!: (reason?: unknown) => void;
-    const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+    const promise = new Promise<T>((resolvePromise, rejectPromise) => {
         resolve = resolvePromise;
         reject = rejectPromise;
     });
@@ -277,5 +277,70 @@ describe('DevicesSettingsPage', () => {
         expect(within(dialog).getByText('TABLET')).toBeTruthy();
         expect(within(dialog).queryByRole('alert')).toBeNull();
         expect(getPasswordInput()).toHaveProperty('value', 'new-password');
+    });
+
+    it('не позволяет старой загрузке восстановить список после успешного удаления', async () => {
+        const olderLoad = deferred<{ devices: typeof devices }>();
+        const deletionLoad = deferred<{ devices: typeof devices }>();
+        mocks.getDevices
+            .mockResolvedValueOnce({ devices })
+            .mockReturnValueOnce(olderLoad.promise)
+            .mockReturnValueOnce(deletionLoad.promise);
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(2));
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'secret' } });
+        fireEvent.click(getSubmitButton());
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(3));
+
+        await act(async () => {
+            deletionLoad.resolve({ devices: devices.filter((device) => device.device_id !== 'OTHER') });
+            await deletionLoad.promise;
+        });
+        await waitFor(() => expect(screen.queryByText('OTHER')).toBeNull());
+
+        await act(async () => {
+            olderLoad.resolve({ devices });
+            await olderLoad.promise;
+        });
+
+        expect(screen.queryByText('OTHER')).toBeNull();
+        expect(screen.getByText('TABLET')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Обновить' })).toHaveProperty('disabled', false);
+    });
+
+    it('игнорирует устаревшую ошибку загрузки после успешного обновления удалением', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const olderLoad = deferred<{ devices: typeof devices }>();
+        const deletionLoad = deferred<{ devices: typeof devices }>();
+        mocks.getDevices
+            .mockResolvedValueOnce({ devices })
+            .mockReturnValueOnce(olderLoad.promise)
+            .mockReturnValueOnce(deletionLoad.promise);
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(2));
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'secret' } });
+        fireEvent.click(getSubmitButton());
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(3));
+
+        await act(async () => {
+            deletionLoad.resolve({ devices: devices.filter((device) => device.device_id !== 'OTHER') });
+            await deletionLoad.promise;
+        });
+        await waitFor(() => expect(screen.queryByText('OTHER')).toBeNull());
+
+        await act(async () => {
+            olderLoad.reject(new Error('stale network failure'));
+            await olderLoad.promise.catch(() => undefined);
+        });
+
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.queryByText('OTHER')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Обновить' })).toHaveProperty('disabled', false);
     });
 });
