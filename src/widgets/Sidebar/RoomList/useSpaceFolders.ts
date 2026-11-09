@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
     ClientEvent,
-    EventType,
     MatrixEventEvent,
     NotificationCountType,
     RoomEvent,
@@ -11,8 +10,10 @@ import {
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import {
     getClient,
+    getDirectRoomIds,
     getDirectSpaceChildIds,
     getJoinedSpaceRoots,
+    isDirectRoom,
 } from '../../../shared/lib/matrix';
 
 export type SpaceFolderFilter = 'all' | 'unread' | 'direct';
@@ -84,31 +85,6 @@ const getSpaceAggregate = (space: Room, client: MatrixClient) => {
 
     visit(space);
     return { unread, lastActivityTs };
-};
-
-const getDirectRoomIds = (client: MatrixClient): Set<string> => {
-    const content = client.getAccountData(EventType.Direct)?.getContent<Record<string, unknown>>();
-    if (!content || typeof content !== 'object' || Array.isArray(content)) return new Set();
-
-    const roomIds = new Set<string>();
-    for (const value of Object.values(content)) {
-        if (!Array.isArray(value)) continue;
-        for (const roomId of value) {
-            if (typeof roomId === 'string') roomIds.add(roomId);
-        }
-    }
-    return roomIds;
-};
-
-const isDirectRoom = (room: Room, client: MatrixClient, directRoomIds: ReadonlySet<string>) => {
-    if (directRoomIds.has(room.roomId)) return true;
-
-    const myUserId = client.getUserId();
-    if (!myUserId) return false;
-    if (room.getMember(myUserId)?.getDMInviter()) return true;
-    return room.getMembers().some(
-        (member) => member.userId !== myUserId && member.getDMInviter() === myUserId,
-    );
 };
 
 export const useSpaceFolders = () => {

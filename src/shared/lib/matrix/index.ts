@@ -85,6 +85,11 @@ export {
 } from './api/space-folders';
 export { setDisplayName, setAvatar } from './api/profile';
 export {
+    getDirectRoomIds,
+    getDmOtherUserId,
+    isDirectRoom,
+} from './api/direct';
+export {
     deleteDeviceWithPassword,
     deviceTerminationErrorMessage,
 } from './api/devices';
