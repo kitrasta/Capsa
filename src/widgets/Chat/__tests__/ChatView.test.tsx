@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { ClientEvent, EventType } from 'matrix-js-sdk';
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
 import { getClient, getDmOtherUserId } from '../../../shared/lib/matrix';
 import { usePresence } from '../../../shared/lib/presence/usePresence';
@@ -52,10 +53,14 @@ const send = vi.fn();
 const edit = vi.fn();
 const toggleReaction = vi.fn();
 const typing = vi.fn();
+type Handler = (...args: unknown[]) => void;
+const clientHandlers = new Map<string, Set<Handler>>();
 
 const room = {
     roomId: ROOM_ID,
     name: 'Тестовая комната',
+    on: vi.fn(),
+    off: vi.fn(),
     currentState: { on: vi.fn(), off: vi.fn() },
     getJoinedMemberCount: () => 2,
     hasEncryptionStateEvent: () => false,
@@ -132,9 +137,17 @@ const storedDraft = () => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    clientHandlers.clear();
     localStorage.clear();
     vi.mocked(getClient).mockReturnValue({
         getUserId: () => USER_ID,
+        on: vi.fn((event: string, handler: Handler) => {
+            if (!clientHandlers.has(event)) clientHandlers.set(event, new Set());
+            clientHandlers.get(event)!.add(handler);
+        }),
+        off: vi.fn((event: string, handler: Handler) => {
+            clientHandlers.get(event)?.delete(handler);
+        }),
     } as unknown as MatrixClient);
     vi.mocked(useRoomReady).mockReturnValue(room);
     vi.mocked(useRoomTimeline).mockReturnValue([]);
@@ -268,6 +281,28 @@ describe('ChatView: presence', () => {
 
         renderChat();
 
+        expect(screen.getByText('2 участник.')).toBeTruthy();
+        expect(screen.queryByText('онлайн')).toBeNull();
+    });
+
+    it('запускает и останавливает presence при замене только m.direct без timeline событий', () => {
+        vi.mocked(usePresence).mockReturnValue(snapshot({ kind: 'online' }));
+        const directEvent = { getType: () => EventType.Direct } as MatrixEvent;
+        const emitDirectAccountData = () => act(() => {
+            clientHandlers.get(ClientEvent.AccountData)?.forEach((handler) => handler(directEvent));
+        });
+        renderChat();
+        expect(screen.getByText('2 участник.')).toBeTruthy();
+
+        vi.mocked(getDmOtherUserId).mockReturnValue(ALICE_ID);
+        emitDirectAccountData();
+        expect(usePresence).toHaveBeenLastCalledWith(ALICE_ID);
+        expect(screen.getByText('онлайн')).toBeTruthy();
+        expect(screen.queryByText('2 участник.')).toBeNull();
+
+        vi.mocked(getDmOtherUserId).mockReturnValue(null);
+        emitDirectAccountData();
+        expect(usePresence).toHaveBeenLastCalledWith(null);
         expect(screen.getByText('2 участник.')).toBeTruthy();
         expect(screen.queryByText('онлайн')).toBeNull();
     });
@@ -432,6 +467,8 @@ describe('ChatView: pagination scroll anchor', () => {
         vi.mocked(getClient).mockReturnValue({
             getUserId: () => USER_ID,
             scrollback,
+            on: vi.fn(),
+            off: vi.fn(),
         } as unknown as MatrixClient);
 
         let scrollTop = 200;
@@ -515,6 +552,8 @@ describe('ChatView: pagination scroll anchor', () => {
         vi.mocked(getClient).mockReturnValue({
             getUserId: () => USER_ID,
             scrollback,
+            on: vi.fn(),
+            off: vi.fn(),
         } as unknown as MatrixClient);
 
         vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
@@ -580,6 +619,8 @@ describe('ChatView: pagination scroll anchor', () => {
         vi.mocked(getClient).mockReturnValue({
             getUserId: () => USER_ID,
             scrollback,
+            on: vi.fn(),
+            off: vi.fn(),
         } as unknown as MatrixClient);
 
         const geometry = { scrollTop: 200, scrollHeight: 600, clientHeight: 300 };

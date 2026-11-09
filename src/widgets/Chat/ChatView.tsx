@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUp, X } from 'lucide-react';
-import { getClient, getDmOtherUserId } from '../../shared/lib/matrix';
+import { getClient } from '../../shared/lib/matrix';
+import { useDmOtherUserId } from '../../shared/lib/presence/useDmOtherUserId';
 import { usePresence } from '../../shared/lib/presence/usePresence';
 import { formatPresence } from '../../shared/lib/presence/formatPresence';
 import { useRoomReady, useIsLoading } from './hooks/useRoomReady';
@@ -36,7 +37,7 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
 
     const messages = useRoomTimeline(room);
     const typingStatus = useTypingStatus(room);
-    const presenceUserId = room ? getDmOtherUserId(room, client) : null;
+    const presenceUserId = useDmOtherUserId(room, client);
     const presence = usePresence(presenceUserId);
     const { isAtBottom, bottomRef, updateScrollPosition, forceScrollToBottom } =
         useScrollPosition(messages.length);

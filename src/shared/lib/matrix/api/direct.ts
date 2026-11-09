@@ -1,17 +1,26 @@
 import { EventType } from 'matrix-js-sdk';
-import type { MatrixClient, Room } from 'matrix-js-sdk';
+import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+
+const directRoomIdsByEvent = new WeakMap<MatrixEvent, Set<string>>();
 
 export const getDirectRoomIds = (client: MatrixClient): Set<string> => {
-    const content = client.getAccountData(EventType.Direct)?.getContent<Record<string, unknown>>();
-    if (!content || typeof content !== 'object' || Array.isArray(content)) return new Set();
+    const event = client.getAccountData(EventType.Direct);
+    if (!event) return new Set();
+
+    const cached = directRoomIdsByEvent.get(event);
+    if (cached) return cached;
 
     const roomIds = new Set<string>();
-    for (const value of Object.values(content)) {
-        if (!Array.isArray(value)) continue;
-        for (const roomId of value) {
-            if (typeof roomId === 'string') roomIds.add(roomId);
+    const content = event.getContent<Record<string, unknown>>();
+    if (content && typeof content === 'object' && !Array.isArray(content)) {
+        for (const value of Object.values(content)) {
+            if (!Array.isArray(value)) continue;
+            for (const roomId of value) {
+                if (typeof roomId === 'string') roomIds.add(roomId);
+            }
         }
     }
+    directRoomIdsByEvent.set(event, roomIds);
     return roomIds;
 };
 

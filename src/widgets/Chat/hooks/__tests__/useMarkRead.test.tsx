@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
 vi.mock('matrix-js-sdk', () => ({
+    ClientEvent: { AccountData: 'AccountData' },
+    EventType: { Direct: 'm.direct', RoomMember: 'm.room.member' },
     EventStatus: {
         NOT_SENT: 'not_sent',
         ENCRYPTING: 'encrypting',
@@ -17,8 +19,9 @@ vi.mock('matrix-js-sdk', () => ({
         LocalEchoUpdated: 'Room.localEchoUpdated',
         Receipt: 'Room.receipt',
         UnreadNotifications: 'Room.unreadNotifications',
+        MyMembership: 'Room.myMembership',
     },
-    RoomStateEvent: { Events: 'RoomState.events' },
+    RoomStateEvent: { Events: 'RoomState.events', Members: 'RoomState.members' },
     MatrixEventEvent: { Decrypted: 'Event.decrypted' },
 }));
 vi.mock('../../../../shared/lib/matrix', () => ({

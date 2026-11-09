@@ -110,3 +110,40 @@ describe('direct room helpers', () => {
         expect(getDmOtherUserId(room, client)).toBe(ALICE_ID);
     });
 });
+
+
+describe('direct account-data cache', () => {
+    it('переиспользует разбор того же MatrixEvent и инвалидирует его при замене объекта', () => {
+        const firstRoom = makeRoom('!first:example.org', [makeMember(MY_ID), makeMember(ALICE_ID)]);
+        const secondRoom = makeRoom('!second:example.org', [makeMember(MY_ID), makeMember(BOB_ID)]);
+        let firstReads = 0;
+        let secondReads = 0;
+        const firstEvent = {
+            getContent: () => {
+                firstReads += 1;
+                return { [ALICE_ID]: [firstRoom.roomId], [BOB_ID]: [secondRoom.roomId] };
+            },
+        } as unknown as MatrixEvent;
+        const secondEvent = {
+            getContent: () => {
+                secondReads += 1;
+                return { [BOB_ID]: [secondRoom.roomId] };
+            },
+        } as unknown as MatrixEvent;
+        let currentEvent = firstEvent;
+        const client = {
+            getUserId: () => MY_ID,
+            getAccountData: () => currentEvent,
+        } as unknown as MatrixClient;
+
+        expect(getDmOtherUserId(firstRoom, client)).toBe(ALICE_ID);
+        expect(getDmOtherUserId(secondRoom, client)).toBe(BOB_ID);
+        expect(firstReads).toBe(1);
+
+        currentEvent = secondEvent;
+        expect(getDmOtherUserId(firstRoom, client)).toBeNull();
+        expect(getDmOtherUserId(secondRoom, client)).toBe(BOB_ID);
+        expect(secondReads).toBe(1);
+        expect(firstReads).toBe(1);
+    });
+});

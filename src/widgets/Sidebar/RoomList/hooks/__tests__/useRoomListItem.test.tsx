@@ -3,14 +3,17 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
 vi.mock('matrix-js-sdk', () => ({
+    ClientEvent: { AccountData: 'AccountData' },
+    EventType: { Direct: 'm.direct', RoomMember: 'm.room.member' },
     NotificationCountType: { Total: 'total', Highlight: 'highlight' },
     RoomEvent: {
         Timeline: 'Room.timeline',
         LocalEchoUpdated: 'Room.localEchoUpdated',
         Receipt: 'Room.receipt',
         UnreadNotifications: 'Room.unreadNotifications',
+        MyMembership: 'Room.myMembership',
     },
-    RoomStateEvent: { Events: 'RoomState.events' },
+    RoomStateEvent: { Events: 'RoomState.events', Members: 'RoomState.members' },
     MatrixEventEvent: { Decrypted: 'Event.decrypted' },
 }));
 vi.mock('../../../../../shared/lib/matrix', () => ({
@@ -18,7 +21,7 @@ vi.mock('../../../../../shared/lib/matrix', () => ({
     getDmOtherUserId: vi.fn(),
 }));
 
-import { RoomEvent, MatrixEventEvent } from 'matrix-js-sdk';
+import { ClientEvent, EventType, RoomEvent, MatrixEventEvent } from 'matrix-js-sdk';
 import { getClient, getDmOtherUserId } from '../../../../../shared/lib/matrix';
 import { useRoomListItem } from '../useRoomListItem';
 
@@ -98,6 +101,20 @@ describe('useRoomListItem: presence', () => {
     it('не возвращает presence user для групповой комнаты', () => {
         const { hook } = setup();
 
+        expect(hook.result.current.presenceUserId).toBeNull();
+    });
+
+    it('запускает и останавливает presence при замене только m.direct без Timeline', () => {
+        const { hook, emitClient } = setup();
+        const directEvent = { getType: () => EventType.Direct };
+        expect(hook.result.current.presenceUserId).toBeNull();
+
+        vi.mocked(getDmOtherUserId).mockReturnValue('@alice:example.org');
+        emitClient(ClientEvent.AccountData, directEvent);
+        expect(hook.result.current.presenceUserId).toBe('@alice:example.org');
+
+        vi.mocked(getDmOtherUserId).mockReturnValue(null);
+        emitClient(ClientEvent.AccountData, directEvent);
         expect(hook.result.current.presenceUserId).toBeNull();
     });
 });
