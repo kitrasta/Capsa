@@ -137,6 +137,17 @@
     cursor: default;
 }
 
+.terminateButton {
+    width: 44px;
+    height: 44px;
+    color: var(--c-danger, #e5484d);
+}
+
+.terminateButton:hover {
+    background: var(--c-bg-elv);
+    color: var(--c-danger, #e5484d);
+}
+
 .renameForm {
     display: flex;
     flex-wrap: wrap;

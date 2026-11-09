@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import DevicesSettingsPage from './DevicesSettingsPage';
 
 const mocks = vi.hoisted(() => ({
     getDevices: vi.fn(),
     getDeviceId: vi.fn(() => 'CURRENT'),
     setDeviceDetails: vi.fn(),
+    deleteDeviceWithPassword: vi.fn(),
+    deviceTerminationErrorMessage: vi.fn(),
 }));
 
 vi.mock('../shared/lib/matrix', () => ({
@@ -15,6 +17,8 @@ vi.mock('../shared/lib/matrix', () => ({
         getDeviceId: mocks.getDeviceId,
         setDeviceDetails: mocks.setDeviceDetails,
     }),
+    deleteDeviceWithPassword: mocks.deleteDeviceWithPassword,
+    deviceTerminationErrorMessage: mocks.deviceTerminationErrorMessage,
 }));
 
 const devices = [
@@ -30,7 +34,32 @@ const devices = [
         last_seen_ip: '192.0.2.1',
         last_seen_ts: 1_600_000_000_000,
     },
+    {
+        device_id: 'TABLET',
+        display_name: 'Планшет',
+        last_seen_ts: 1_500_000_000_000,
+    },
 ];
+
+const deferred = () => {
+    let resolve!: () => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+        resolve = resolvePromise;
+        reject = rejectPromise;
+    });
+    return { promise, resolve, reject };
+};
+
+const getDeviceRow = (deviceId: string) => screen.getByText(deviceId).closest('li')!;
+
+const openTermination = (deviceId = 'OTHER') => {
+    fireEvent.click(within(getDeviceRow(deviceId)).getByRole('button', { name: 'Завершить' }));
+};
+
+const getPasswordInput = () => screen.getByLabelText('Пароль') as HTMLInputElement;
+
+const getSubmitButton = () => screen.getByRole('button', { name: 'Завершить сеанс' });
 
 describe('DevicesSettingsPage', () => {
     afterEach(() => {
@@ -43,6 +72,10 @@ describe('DevicesSettingsPage', () => {
         mocks.getDeviceId.mockReturnValue('CURRENT');
         mocks.getDevices.mockResolvedValue({ devices });
         mocks.setDeviceDetails.mockResolvedValue({});
+        mocks.deleteDeviceWithPassword.mockReset();
+        mocks.deleteDeviceWithPassword.mockResolvedValue(undefined);
+        mocks.deviceTerminationErrorMessage.mockReset();
+        mocks.deviceTerminationErrorMessage.mockReturnValue('Не удалось удалить устройство.');
     });
 
     it('показывает загрузку до ответа Matrix', () => {
@@ -101,5 +134,148 @@ describe('DevicesSettingsPage', () => {
         expect((await screen.findByRole('alert')).textContent).toContain(
             'Не удалось загрузить устройства',
         );
+    });
+
+    it('предлагает завершение только для нетекущих устройств', async () => {
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+
+        expect(within(getDeviceRow('CURRENT')).queryByRole('button', { name: 'Завершить' })).toBeNull();
+        expect(within(getDeviceRow('OTHER')).getByRole('button', { name: 'Завершить' })).toBeTruthy();
+        expect(within(getDeviceRow('TABLET')).getByRole('button', { name: 'Завершить' })).toBeTruthy();
+    });
+
+    it('показывает устройство в подтверждении и не отправляет пустой пароль', async () => {
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText('Element')).toBeTruthy();
+        expect(within(dialog).getByText('OTHER')).toBeTruthy();
+        expect(getPasswordInput()).toHaveProperty('type', 'password');
+        expect(getPasswordInput()).toHaveProperty('autocomplete', 'current-password');
+        expect(getSubmitButton()).toHaveProperty('disabled', true);
+
+        fireEvent.click(getSubmitButton());
+
+        expect(mocks.deleteDeviceWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('удаляет устройство с паролем один раз и обновляет список', async () => {
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'secret' } });
+
+        fireEvent.click(getSubmitButton());
+
+        await waitFor(() => expect(mocks.deleteDeviceWithPassword).toHaveBeenCalledWith('OTHER', 'secret'));
+        expect(mocks.deleteDeviceWithPassword).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it.each([
+        ['Неверный пароль.'],
+        ['Не удалось связаться с сервером. Проверьте соединение.'],
+    ])('показывает ошибку удаления: %s', async (message) => {
+        mocks.deleteDeviceWithPassword.mockRejectedValue(new Error(message));
+        mocks.deviceTerminationErrorMessage.mockReturnValue(message);
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'wrong' } });
+
+        fireEvent.click(getSubmitButton());
+
+        const dialog = screen.getByRole('dialog');
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+        expect(getSubmitButton()).toHaveProperty('disabled', false);
+        expect(mocks.getDevices).toHaveBeenCalledTimes(1);
+    });
+
+    it('не отправляет повторное удаление во время pending-запроса', async () => {
+        const request = deferred();
+        mocks.deleteDeviceWithPassword.mockReturnValue(request.promise);
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'secret' } });
+
+        const submitButton = getSubmitButton();
+        fireEvent.click(submitButton);
+        fireEvent.click(submitButton);
+        fireEvent.submit(submitButton.closest('form')!);
+
+        expect(mocks.deleteDeviceWithPassword).toHaveBeenCalledTimes(1);
+        expect(getPasswordInput()).toHaveProperty('disabled', true);
+
+        await act(async () => {
+            request.resolve();
+            await request.promise;
+        });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('очищает пароль при закрытии и повторном открытии', async () => {
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'secret' } });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+        openTermination();
+
+        expect(getPasswordInput()).toHaveProperty('value', '');
+        expect(getSubmitButton()).toHaveProperty('disabled', true);
+    });
+
+    it('игнорирует устаревшую ошибку после закрытия и выбора другого устройства', async () => {
+        const request = deferred();
+        mocks.deleteDeviceWithPassword.mockReturnValue(request.promise);
+        mocks.deviceTerminationErrorMessage.mockReturnValue('Неверный пароль.');
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'old-password' } });
+        fireEvent.click(getSubmitButton());
+        fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+        openTermination('TABLET');
+        fireEvent.change(getPasswordInput(), { target: { value: 'new-password' } });
+
+        await act(async () => {
+            request.reject(new Error('wrong password'));
+            await request.promise.catch(() => undefined);
+        });
+
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText('TABLET')).toBeTruthy();
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+        expect(getPasswordInput()).toHaveProperty('value', 'new-password');
+    });
+
+    it('обновляет список после устаревшего успеха без закрытия новой модалки', async () => {
+        const request = deferred();
+        mocks.deleteDeviceWithPassword.mockReturnValue(request.promise);
+        render(<DevicesSettingsPage />);
+        await screen.findByText('CURRENT');
+        openTermination();
+        fireEvent.change(getPasswordInput(), { target: { value: 'old-password' } });
+        fireEvent.click(getSubmitButton());
+        fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+        openTermination('TABLET');
+        fireEvent.change(getPasswordInput(), { target: { value: 'new-password' } });
+
+        await act(async () => {
+            request.resolve();
+            await request.promise;
+        });
+
+        await waitFor(() => expect(mocks.getDevices).toHaveBeenCalledTimes(2));
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText('TABLET')).toBeTruthy();
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+        expect(getPasswordInput()).toHaveProperty('value', 'new-password');
     });
 });

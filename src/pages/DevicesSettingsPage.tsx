@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Pencil, RefreshCw, Smartphone } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Pencil, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import type { IMyDevice } from 'matrix-js-sdk/lib/client';
-import { getClient } from '../shared/lib/matrix';
+import {
+    deleteDeviceWithPassword,
+    deviceTerminationErrorMessage,
+    getClient,
+} from '../shared/lib/matrix';
+import DeviceTerminationModal from '../widgets/Devices/DeviceTerminationModal';
 import styles from './SettingsPages.module.css';
 
 const formatLastSeen = (timestamp?: number): string | null => {
@@ -19,6 +24,11 @@ const DevicesSettingsPage = () => {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [nameDraft, setNameDraft] = useState('');
     const [savingId, setSavingId] = useState<string | null>(null);
+    const [terminatingDevice, setTerminatingDevice] = useState<IMyDevice | null>(null);
+    const [terminationBusy, setTerminationBusy] = useState(false);
+    const [terminationError, setTerminationError] = useState<string | null>(null);
+    const terminationGenerationRef = useRef(0);
+    const terminationBusyRef = useRef(false);
 
     const loadDevices = useCallback(async () => {
         setIsLoading(true);
@@ -65,6 +75,48 @@ const DevicesSettingsPage = () => {
             setError('Не удалось переименовать устройство.');
         } finally {
             setSavingId(null);
+        }
+    };
+
+    const openTermination = (device: IMyDevice) => {
+        terminationGenerationRef.current += 1;
+        terminationBusyRef.current = false;
+        setTerminatingDevice(device);
+        setTerminationBusy(false);
+        setTerminationError(null);
+    };
+
+    const closeTermination = () => {
+        terminationGenerationRef.current += 1;
+        terminationBusyRef.current = false;
+        setTerminatingDevice(null);
+        setTerminationBusy(false);
+        setTerminationError(null);
+    };
+
+    const confirmTermination = async (password: string) => {
+        if (!terminatingDevice || terminationBusyRef.current) return;
+        const deviceId = terminatingDevice.device_id;
+        const generation = ++terminationGenerationRef.current;
+        terminationBusyRef.current = true;
+        setTerminationBusy(true);
+        setTerminationError(null);
+        try {
+            await deleteDeviceWithPassword(deviceId, password);
+            if (terminationGenerationRef.current === generation) {
+                setTerminatingDevice(null);
+                setTerminationError(null);
+            }
+            await loadDevices();
+        } catch (terminationFailure) {
+            if (terminationGenerationRef.current === generation) {
+                setTerminationError(deviceTerminationErrorMessage(terminationFailure));
+            }
+        } finally {
+            if (terminationGenerationRef.current === generation) {
+                terminationBusyRef.current = false;
+                setTerminationBusy(false);
+            }
         }
     };
 
@@ -160,12 +212,33 @@ const DevicesSettingsPage = () => {
                                     >
                                         <Pencil size={16} />
                                     </button>
+                                    {!isCurrent && (
+                                        <button
+                                            className={`${styles.iconButton} ${styles.terminateButton}`}
+                                            type="button"
+                                            onClick={() => openTermination(device)}
+                                            aria-label="Завершить"
+                                            title="Завершить"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </li>
                             );
                         })}
                     </ul>
                 )}
             </div>
+            {terminatingDevice && terminatingDevice.device_id !== currentId && (
+                <DeviceTerminationModal
+                    key={terminatingDevice.device_id}
+                    device={terminatingDevice}
+                    busy={terminationBusy}
+                    error={terminationError}
+                    onClose={closeTermination}
+                    onConfirm={(password) => void confirmTermination(password)}
+                />
+            )}
         </div>
     );
 };
