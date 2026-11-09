@@ -13,10 +13,13 @@ vi.mock('matrix-js-sdk', () => ({
     RoomStateEvent: { Events: 'RoomState.events' },
     MatrixEventEvent: { Decrypted: 'Event.decrypted' },
 }));
-vi.mock('../../../../../shared/lib/matrix', () => ({ getClient: vi.fn() }));
+vi.mock('../../../../../shared/lib/matrix', () => ({
+    getClient: vi.fn(),
+    getDmOtherUserId: vi.fn(),
+}));
 
 import { RoomEvent, MatrixEventEvent } from 'matrix-js-sdk';
-import { getClient } from '../../../../../shared/lib/matrix';
+import { getClient, getDmOtherUserId } from '../../../../../shared/lib/matrix';
 import { useRoomListItem } from '../useRoomListItem';
 
 afterEach(cleanup);
@@ -39,7 +42,8 @@ const setup = (opts: {
     serverUnread?: number | null;
     memberName?: string;
     readUpTo?: string | null;
-}) => {
+    presenceUserId?: string | null;
+} = {}) => {
     const roomHandlers = new Map<string, Set<Handler>>();
     const clientHandlers = new Map<string, Set<Handler>>();
     const emitter = (map: Map<string, Set<Handler>>) => ({
@@ -54,6 +58,7 @@ const setup = (opts: {
 
     const client = { getUserId: () => MY_ID, ...emitter(clientHandlers) };
     vi.mocked(getClient).mockReturnValue(client as unknown as ReturnType<typeof getClient>);
+    vi.mocked(getDmOtherUserId).mockReturnValue(opts.presenceUserId ?? null);
 
     const getEventReadUpTo = vi.fn(() => opts.readUpTo ?? null);
     const room = {
@@ -82,6 +87,20 @@ const setup = (opts: {
         emitClient: (event: string, ...args: unknown[]) => emit(clientHandlers, event, ...args),
     };
 };
+
+describe('useRoomListItem: presence', () => {
+    it('возвращает другого участника DM для подписки на presence', () => {
+        const { hook } = setup({ presenceUserId: '@alice:example.org' });
+
+        expect(hook.result.current.presenceUserId).toBe('@alice:example.org');
+    });
+
+    it('не возвращает presence user для групповой комнаты', () => {
+        const { hook } = setup();
+
+        expect(hook.result.current.presenceUserId).toBeNull();
+    });
+});
 
 describe('useRoomListItem: превью последнего сообщения', () => {
     it('сообщение с body → превью с именем отправителя', () => {

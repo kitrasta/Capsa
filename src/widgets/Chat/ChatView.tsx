@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUp, X } from 'lucide-react';
-import { getClient } from '../../shared/lib/matrix';
+import { getClient, getDmOtherUserId } from '../../shared/lib/matrix';
+import { usePresence } from '../../shared/lib/presence/usePresence';
+import { formatPresence } from '../../shared/lib/presence/formatPresence';
 import { useRoomReady, useIsLoading } from './hooks/useRoomReady';
 import { useRoomTimeline } from './hooks/useRoomTimeline';
 import { useTypingStatus } from './hooks/useTypingStatus';
@@ -34,6 +36,8 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
 
     const messages = useRoomTimeline(room);
     const typingStatus = useTypingStatus(room);
+    const presenceUserId = room ? getDmOtherUserId(room, client) : null;
+    const presence = usePresence(presenceUserId);
     const { isAtBottom, bottomRef, updateScrollPosition, forceScrollToBottom } =
         useScrollPosition(messages.length);
 
@@ -232,7 +236,9 @@ const ChatView = ({ roomId, backTo, backState }: Props) => {
                             <span className={styles.encryptionIcon} title="Сквозное шифрование">🔒</span>
                         )}
                     </div>
-                    <div className={styles.headerStatus}>{typingStatus ?? `${memberCount} участник.`}</div>
+                    <div className={styles.headerStatus}>
+                        {typingStatus ?? (presenceUserId ? formatPresence(presence) : `${memberCount} участник.`)}
+                    </div>
                 </div>
             </header>
 

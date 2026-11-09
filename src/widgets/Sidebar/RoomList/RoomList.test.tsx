@@ -4,16 +4,23 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { RoomEvent } from 'matrix-js-sdk';
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { PresenceSnapshot } from '../../../shared/lib/presence/PresenceStore';
 
 const mocks = vi.hoisted(() => ({
     getClient: vi.fn(),
     getSpaceChildSummaries: vi.fn(),
+    getDmOtherUserId: vi.fn(),
+    usePresence: vi.fn(),
 }));
 
 vi.mock('../../../shared/lib/matrix', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../shared/lib/matrix')>()),
     getClient: mocks.getClient,
     getSpaceChildSummaries: mocks.getSpaceChildSummaries,
+    getDmOtherUserId: mocks.getDmOtherUserId,
+}));
+vi.mock('../../../shared/lib/presence/usePresence', () => ({
+    usePresence: mocks.usePresence,
 }));
 vi.mock('./RoomListItemContainer', () => ({
     default: ({ room }: { room: Room }) => (
@@ -35,6 +42,7 @@ const makeRoom = (
         isSpaceRoom: () => isSpace,
         getMyMembership: () => 'join',
         getLastActiveTimestamp: () => timestamp,
+        getLastLiveEvent: () => null,
         getMxcAvatarUrl: () => null,
         getRoomUnreadNotificationCount: () => 0,
         getMember: () => undefined,
@@ -66,6 +74,12 @@ const setupClient = (rooms: Room[]) => {
     };
     mocks.getClient.mockReturnValue(client as unknown as MatrixClient);
     mocks.getSpaceChildSummaries.mockResolvedValue(new Map());
+    mocks.getDmOtherUserId.mockReturnValue(null);
+    mocks.usePresence.mockReturnValue({
+        kind: 'unknown',
+        lastActiveTs: null,
+        statusMessage: null,
+    } satisfies PresenceSnapshot);
 };
 
 const LocationProbe = () => {
@@ -176,5 +190,55 @@ describe('RoomList', () => {
         expect(screen.getByText('Снаружи')).toBeTruthy();
         expect(screen.queryByText('Дочерняя')).toBeNull();
         expect(screen.queryByRole('navigation', { name: 'Путь' })).toBeNull();
+    });
+});
+
+describe('RoomListItemContainer: presence', () => {
+    const ALICE_ID = '@alice:example.org';
+    const snapshot = (kind: PresenceSnapshot['kind']): PresenceSnapshot => ({
+        kind,
+        lastActiveTs: null,
+        statusMessage: null,
+    });
+
+    const renderPresenceContainer = async (presence: PresenceSnapshot) => {
+        const direct = makeRoom('!direct:example.org', 'Alice', 300);
+        direct.getRoomUnreadNotificationCount = () => 7;
+        setupClient([direct]);
+        mocks.getDmOtherUserId.mockReturnValue(ALICE_ID);
+        mocks.usePresence.mockReturnValue(presence);
+        const { default: Container } = await vi.importActual<
+            typeof import('./RoomListItemContainer')
+        >('./RoomListItemContainer');
+        const onClick = vi.fn();
+        const view = render(<Container room={direct} onClick={onClick} />);
+
+        return { Container, direct, onClick, view };
+    };
+
+    it('показывает доступный online/away индикатор внутри аватара и обновляет его из snapshot', async () => {
+        const { Container, direct, onClick, view } = await renderPresenceContainer(snapshot('online'));
+        const online = screen.getByRole('img', { name: 'В сети' });
+
+        expect(online.getAttribute('title')).toBe('В сети');
+        expect(online.parentElement?.contains(screen.getByText('A'))).toBe(true);
+        expect(screen.getByText('7')).toBeTruthy();
+        expect(mocks.usePresence).toHaveBeenLastCalledWith(ALICE_ID);
+
+        mocks.usePresence.mockReturnValue(snapshot('unavailable'));
+        view.rerender(<Container room={direct} active onClick={onClick} />);
+
+        const away = screen.getByRole('img', { name: 'Нет на месте' });
+        expect(away.getAttribute('title')).toBe('Нет на месте');
+        expect(screen.queryByRole('img', { name: 'В сети' })).toBeNull();
+        expect(screen.getByText('7')).toBeTruthy();
+    });
+
+    it.each(['offline', 'unknown'] as const)('не рисует green indicator для %s', async (kind) => {
+        const { view } = await renderPresenceContainer(snapshot(kind));
+
+        expect(screen.queryByRole('img', { name: 'В сети' })).toBeNull();
+        expect(screen.queryByRole('img', { name: 'Нет на месте' })).toBeNull();
+        expect(view.container.querySelector('[class*="presenceIndicator"]')).toBeNull();
     });
 });

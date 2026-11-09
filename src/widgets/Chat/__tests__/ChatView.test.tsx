@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
-import { getClient } from '../../../shared/lib/matrix';
+import { getClient, getDmOtherUserId } from '../../../shared/lib/matrix';
+import { usePresence } from '../../../shared/lib/presence/usePresence';
+import type { PresenceSnapshot } from '../../../shared/lib/presence/PresenceStore';
 import { useRoomReady } from '../hooks/useRoomReady';
 import { useRoomTimeline } from '../hooks/useRoomTimeline';
+import { useTypingStatus } from '../hooks/useTypingStatus';
 import { useAutoLoadHistory } from '../hooks/useAutoLoadHistory';
 import { useMarkRead } from '../hooks/useMarkRead';
 import type { EditDraft, ReplyDraft } from '../hooks/useRoomDraft';
@@ -14,14 +17,16 @@ import ChatView from '../ChatView';
 vi.mock('../../../shared/lib/matrix', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../shared/lib/matrix')>()),
     getClient: vi.fn(),
+    getDmOtherUserId: vi.fn(),
 }));
+vi.mock('../../../shared/lib/presence/usePresence', () => ({ usePresence: vi.fn() }));
 
 vi.mock('../hooks/useRoomReady', () => ({
     useRoomReady: vi.fn(() => room),
     useIsLoading: () => false,
 }));
 vi.mock('../hooks/useRoomTimeline', () => ({ useRoomTimeline: vi.fn(() => []) }));
-vi.mock('../hooks/useTypingStatus', () => ({ useTypingStatus: () => null }));
+vi.mock('../hooks/useTypingStatus', () => ({ useTypingStatus: vi.fn(() => null) }));
 vi.mock('../hooks/useScrollPosition', () => ({
     useScrollPosition: () => ({
         isAtBottom: true,
@@ -134,6 +139,13 @@ beforeEach(() => {
     vi.mocked(useRoomReady).mockReturnValue(room);
     vi.mocked(useRoomTimeline).mockReturnValue([]);
     vi.mocked(useAutoLoadHistory).mockReturnValue({ loading: false, loadMore: vi.fn() });
+    vi.mocked(getDmOtherUserId).mockReturnValue(null);
+    vi.mocked(usePresence).mockReturnValue({
+        kind: 'unknown',
+        lastActiveTs: null,
+        statusMessage: null,
+    });
+    vi.mocked(useTypingStatus).mockReturnValue(null);
     send.mockResolvedValue(undefined);
     edit.mockResolvedValue(undefined);
 });
@@ -208,6 +220,83 @@ describe('ChatView: read markers', () => {
 
         expect(sentMessages).toHaveLength(localMessages.length);
         expect(useMarkRead).toHaveBeenLastCalledWith(readRoom, true, sentMessages);
+    });
+});
+
+describe('ChatView: presence', () => {
+    const ALICE_ID = '@alice:example.org';
+    const BOB_ID = '@bob:example.org';
+    const snapshot = (values: Partial<PresenceSnapshot>): PresenceSnapshot => ({
+        kind: 'unknown',
+        lastActiveTs: null,
+        statusMessage: null,
+        ...values,
+    });
+
+    it.each([
+        ['online', snapshot({ kind: 'online' }), 'онлайн'],
+        ['away', snapshot({ kind: 'unavailable' }), 'нет на месте'],
+        [
+            'last seen',
+            snapshot({ kind: 'offline', lastActiveTs: Date.now() - 5 * 60_000 }),
+            'был(а) в сети 5 мин назад',
+        ],
+        ['unknown', snapshot({ kind: 'unknown' }), 'Статус неизвестен'],
+    ])('показывает %s в DM', (_label, presence, expected) => {
+        vi.mocked(getDmOtherUserId).mockReturnValue(ALICE_ID);
+        vi.mocked(usePresence).mockReturnValue(presence);
+
+        renderChat();
+
+        expect(screen.getByText(expected)).toBeTruthy();
+        expect(screen.queryByText('2 участник.')).toBeNull();
+    });
+
+    it('typing имеет приоритет над DM presence', () => {
+        vi.mocked(getDmOtherUserId).mockReturnValue(ALICE_ID);
+        vi.mocked(usePresence).mockReturnValue(snapshot({ kind: 'online' }));
+        vi.mocked(useTypingStatus).mockReturnValue('Alice печатает…');
+
+        renderChat();
+
+        expect(screen.getByText('Alice печатает…')).toBeTruthy();
+        expect(screen.queryByText('онлайн')).toBeNull();
+    });
+
+    it('сохраняет число участников в групповой комнате', () => {
+        vi.mocked(usePresence).mockReturnValue(snapshot({ kind: 'online' }));
+
+        renderChat();
+
+        expect(screen.getByText('2 участник.')).toBeTruthy();
+        expect(screen.queryByText('онлайн')).toBeNull();
+    });
+
+    it('при смене roomId подписывается на нового пользователя и не оставляет старый статус', () => {
+        const otherRoom = {
+            ...room,
+            roomId: '!other:example.org',
+            name: 'Bob',
+        } as Room;
+        vi.mocked(useRoomReady).mockImplementation((id) => id === ROOM_ID ? room : otherRoom);
+        vi.mocked(getDmOtherUserId).mockImplementation((target) =>
+            target.roomId === ROOM_ID ? ALICE_ID : BOB_ID,
+        );
+        vi.mocked(usePresence).mockImplementation((userId) => snapshot({
+            kind: userId === ALICE_ID ? 'online' : 'unavailable',
+        }));
+        const view = renderChat();
+        expect(screen.getByText('онлайн')).toBeTruthy();
+
+        view.rerender(
+            <MemoryRouter>
+                <ChatView roomId={otherRoom.roomId} />
+            </MemoryRouter>,
+        );
+
+        expect(usePresence).toHaveBeenLastCalledWith(BOB_ID);
+        expect(screen.getByText('нет на месте')).toBeTruthy();
+        expect(screen.queryByText('онлайн')).toBeNull();
     });
 });
 

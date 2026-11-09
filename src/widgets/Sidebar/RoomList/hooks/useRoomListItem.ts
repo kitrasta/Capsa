@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MatrixEventEvent, NotificationCountType, RoomEvent, RoomStateEvent } from 'matrix-js-sdk';
 import type { Room } from 'matrix-js-sdk';
-import { getClient } from '../../../../shared/lib/matrix';
+import { getClient, getDmOtherUserId } from '../../../../shared/lib/matrix';
 
 export interface LastMessagePreview {
     senderId: string;
@@ -27,6 +27,7 @@ export interface RoomListItemView {
     hasUnread: boolean;
     isMe: boolean;
     lastActivityTs: number;
+    presenceUserId: string | null;
 }
 
 // превью последнего события комнаты
@@ -111,7 +112,8 @@ const useRoomDataVersion = (room: Room): number => {
 
 export const useRoomListItem = (room: Room): RoomListItemView => {
     const version = useRoomDataVersion(room);
-    const myUserId = getClient().getUserId();
+    const client = getClient();
+    const myUserId = client.getUserId();
 
     const lastMessage = useMemo(() => {
         void version; // пересчёт при изменениях комнаты
@@ -142,5 +144,6 @@ export const useRoomListItem = (room: Room): RoomListItemView => {
         hasUnread: unread > 0,
         isMe: lastMessage?.senderId === myUserId,
         lastActivityTs: room.getLastActiveTimestamp(),
+        presenceUserId: getDmOtherUserId(room, client),
     };
 };

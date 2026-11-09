@@ -125,3 +125,25 @@
 .room:active .time {
     color: var(--c-bg);
 }
+
+.avatarContainer {
+    position: relative;
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+}
+
+.presenceIndicator {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--c-bg);
+    border-radius: 50%;
+    background: #3dd68c;
+}
+
+.presenceAway {
+    background: #f5a524;
+}

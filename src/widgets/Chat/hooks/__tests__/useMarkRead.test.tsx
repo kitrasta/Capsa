@@ -21,7 +21,10 @@ vi.mock('matrix-js-sdk', () => ({
     RoomStateEvent: { Events: 'RoomState.events' },
     MatrixEventEvent: { Decrypted: 'Event.decrypted' },
 }));
-vi.mock('../../../../shared/lib/matrix', () => ({ getClient: vi.fn() }));
+vi.mock('../../../../shared/lib/matrix', () => ({
+    getClient: vi.fn(),
+    getDmOtherUserId: vi.fn(() => null),
+}));
 
 import { EventStatus, NotificationCountType, RoomEvent } from 'matrix-js-sdk';
 import type { MatrixEvent, Room } from 'matrix-js-sdk';
