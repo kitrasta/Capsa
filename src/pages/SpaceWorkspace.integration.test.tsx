@@ -40,6 +40,10 @@ vi.mock('../shared/lib/matrix', async (importOriginal) => ({
         subscribe: vi.fn(() => () => undefined),
     },
 }));
+vi.mock('../shared/lib/matrix/client', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../shared/lib/matrix/client')>()),
+    getClient: mocks.getClient,
+}));
 
 vi.mock('../shared/lib/notifications', () => ({
     subscribeToMessageNotifications: vi.fn(() => () => undefined),
@@ -103,6 +107,7 @@ const makeRoom = (roomId: string, name: string, options: RoomOptions = {}): Room
     ),
     getJoinedMemberCount: () => options.memberCount ?? 0,
     getMembers: () => [],
+    getMember: () => null,
     getMxcAvatarUrl: () => null,
     on: vi.fn(),
     off: vi.fn(),

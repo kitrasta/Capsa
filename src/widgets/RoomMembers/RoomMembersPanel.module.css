@@ -234,3 +234,161 @@
         font-size: 16px;
     }
 }
+
+
+.inviteForm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 16px 16px 0;
+}
+
+.inviteLabel {
+    color: var(--c-text-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.inviteControls {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.inviteControls input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    background: var(--c-bg-soft);
+    color: var(--c-text-1);
+    font-size: 14px;
+}
+
+.inviteControls input:focus {
+    border-color: var(--c-brand);
+}
+
+.inviteControls input:disabled {
+    opacity: .65;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton,
+.actionButton {
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.primaryButton {
+    flex: 0 0 auto;
+    border-color: var(--c-brand);
+    background: var(--c-brand);
+    color: var(--c-on-brand, #fff);
+}
+
+.secondaryButton,
+.actionButton {
+    background: var(--c-bg-soft);
+    color: var(--c-text-1);
+}
+
+.dangerButton {
+    border-color: var(--c-danger, #c85151);
+    background: var(--c-danger, #c85151);
+    color: #fff;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.dangerButton:disabled,
+.actionButton:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.error,
+.rowError,
+.success {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.error,
+.rowError {
+    color: var(--c-danger, #d86a6a);
+}
+
+.success {
+    color: var(--c-success, #42a56a);
+}
+
+.memberRow {
+    flex-wrap: wrap;
+}
+
+.memberActions {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.actionButton {
+    white-space: normal;
+}
+
+.rowError {
+    flex: 1 0 100%;
+    padding: 0 8px;
+}
+
+.confirm {
+    display: flex;
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-sm);
+    background: var(--c-bg-elv);
+}
+
+.confirmText {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--c-text-1);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.confirmActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+@media (max-width: 420px) {
+    .inviteControls {
+        flex-direction: column;
+    }
+
+    .memberActions {
+        flex: 1 0 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        padding-left: 56px;
+    }
+}

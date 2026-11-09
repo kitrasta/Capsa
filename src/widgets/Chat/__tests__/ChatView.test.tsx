@@ -15,10 +15,15 @@ import { useMarkRead } from '../hooks/useMarkRead';
 import type { EditDraft, ReplyDraft } from '../hooks/useRoomDraft';
 import ChatView from '../ChatView';
 
+const matrixMocks = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock('../../../shared/lib/matrix', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../shared/lib/matrix')>()),
-    getClient: vi.fn(),
+    getClient: matrixMocks.getClient,
     getDmOtherUserId: vi.fn(),
+}));
+vi.mock('../../../shared/lib/matrix/client', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../shared/lib/matrix/client')>()),
+    getClient: matrixMocks.getClient,
 }));
 vi.mock('../../../shared/lib/presence/usePresence', () => ({ usePresence: vi.fn() }));
 
@@ -66,6 +71,7 @@ const room = {
     getMyMembership: () => 'join',
     isSpaceRoom: () => false,
     getMembers: () => [],
+    getMember: () => null,
     hasEncryptionStateEvent: () => false,
     getMxcAvatarUrl: () => null,
 } as unknown as Room;
@@ -142,7 +148,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     clientHandlers.clear();
     localStorage.clear();
-    vi.mocked(getClient).mockReturnValue({
+    const client = {
         getUserId: () => USER_ID,
         getUser: () => null,
         getPresence: vi.fn().mockResolvedValue({ presence: 'offline' }),
@@ -153,7 +159,8 @@ beforeEach(() => {
         off: vi.fn((event: string, handler: Handler) => {
             clientHandlers.get(event)?.delete(handler);
         }),
-    } as unknown as MatrixClient);
+    } as unknown as MatrixClient;
+    vi.mocked(getClient).mockReturnValue(client);
     vi.mocked(useRoomReady).mockReturnValue(room);
     vi.mocked(useRoomTimeline).mockReturnValue([]);
     vi.mocked(useAutoLoadHistory).mockReturnValue({ loading: false, loadMore: vi.fn() });
