@@ -73,6 +73,22 @@ export {
 } from './api/messages';
 export { searchUsers, type UserSearchResult } from './api/users';
 export {
+    getRoomMemberRole,
+    getPowerRequirements,
+    canInviteMembers,
+    canChangeMemberPower,
+    canKickMember,
+    canBanMember,
+    canUnbanMember,
+    inviteRoomMember,
+    setRoomMemberPower,
+    kickRoomMember,
+    banRoomMember,
+    unbanRoomMember,
+    memberActionErrorMessage,
+    type RoomMemberRole,
+} from './api/members';
+export {
     createSpace,
     addRoomToSpace,
     getSpaceChildSummaries,
